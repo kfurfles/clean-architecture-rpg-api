@@ -1,0 +1,16 @@
+# =============================================================================
+# 📊 Grafana Dashboards Configuration - API RPG  
+# =============================================================================
+
+apiVersion: 1
+
+providers:
+  - name: 'API RPG Dashboards'
+    orgId: 1
+    folder: 'API RPG'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

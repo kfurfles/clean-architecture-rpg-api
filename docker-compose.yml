@@ -1,0 +1,103 @@
+# =============================================================================
+# 🐳 Docker Compose - Development Environment
+# =============================================================================
+
+services:
+  # -----------------------------------------------------------------------------
+  # Character API Service
+  # -----------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: api-rpg-api-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_PATH=/app/database.sqlite
+      - DATABASE_IN_MEMORY=false
+      - THROTTLE_LIMIT=10
+    volumes:
+      # Mount database volume for persistence
+      - ./database.sqlite:/app/database.sqlite
+      # Mount logs for debugging
+      - ./logs:/app/logs
+    networks:
+      - tha-network
+    healthcheck:
+      test: ["CMD", "node", "dist/main.js", "--health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    depends_on:
+      - db
+
+  # -----------------------------------------------------------------------------
+  # SQLite Database (for file persistence)
+  # -----------------------------------------------------------------------------
+  db:
+    image: alpine:3.18
+    container_name: api-rpg-db-dev
+    restart: unless-stopped
+    volumes:
+      - db_data:/data
+    command: >
+      sh -c "
+        mkdir -p /data &&
+        touch /data/database.sqlite &&
+        chmod 644 /data/database.sqlite &&
+        tail -f /dev/null
+      "
+    networks:
+      - tha-network
+
+  # -----------------------------------------------------------------------------
+  # Development Hot Reload Service (optional)
+  # -----------------------------------------------------------------------------
+  api-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dependencies
+    container_name: api-rpg-api-hot-reload
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_PATH=/app/database.sqlite
+      - DATABASE_IN_MEMORY=true
+      - THROTTLE_LIMIT=15
+    volumes:
+      # Mount source code for hot reload
+      - .:/app
+      - /app/node_modules
+      - ./database.sqlite:/app/database.sqlite
+      - ./logs:/app/logs
+    networks:
+      - tha-network
+    command: ["yarn", "start:dev"]
+    profiles:
+      - dev-hot-reload
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  tha-network:
+    driver: bridge
+    name: tha-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  db_data:
+    driver: local
+    name: api-rpg-db-data

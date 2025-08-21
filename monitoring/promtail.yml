@@ -1,0 +1,117 @@
+# =============================================================================
+# 🚚 Promtail Configuration - API RPG
+# =============================================================================
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  # -----------------------------------------------------------------------------
+  # Docker Container Logs
+  # -----------------------------------------------------------------------------
+  - job_name: docker
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: docker
+          __path__: /var/lib/docker/containers/*/*log
+    
+    pipeline_stages:
+      # Parse Docker JSON logs
+      - json:
+          expressions:
+            output: log
+            stream: stream
+            timestamp: time
+
+      # Parse timestamp
+      - timestamp:
+          source: timestamp
+          format: RFC3339Nano
+
+      # Extract container info from filename
+      - regex:
+          expression: '/var/lib/docker/containers/(?P<container_id>[a-z0-9]{64})/[a-z0-9]{64}-json.log'
+          source: filename
+
+      # Add container labels
+      - docker: {}
+
+      # Filter only API RPG containers
+      - match:
+          selector: '{container_name=~"api-rpg-.*"}'
+          stages:
+            # Parse JSON logs from our application
+            - json:
+                expressions:
+                  level: level
+                  message: message
+                  timestamp: timestamp
+                  service: service
+                  correlationId: correlationId
+                  operation: operation
+                  method: method
+                  url: url
+                  ip: ip
+                  userAgent: userAgent
+
+            # Add custom labels
+            - labels:
+                level:
+                service:
+                operation:
+                method:
+                container_name:
+
+            # Output cleaned message
+            - output:
+                source: message
+
+  # -----------------------------------------------------------------------------
+  # Application Log Files (from volume)
+  # -----------------------------------------------------------------------------
+  - job_name: app-files
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: app-files
+          __path__: /var/log/app/*.log
+
+    pipeline_stages:
+      # Parse JSON application logs
+      - json:
+          expressions:
+            level: level
+            message: message
+            timestamp: timestamp
+            service: service
+            correlationId: correlationId
+            operation: operation
+            method: method
+            url: url
+            ip: ip
+
+      # Parse timestamp
+      - timestamp:
+          source: timestamp
+          format: '2006-01-02 15:04:05'
+
+      # Add labels
+      - labels:
+          level:
+          service:
+          operation:
+          method:
+
+      # Output message
+      - output:
+          source: message
